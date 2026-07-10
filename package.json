@@ -1,0 +1,52 @@
+{
+  "name": "claude-code-scheduler",
+  "displayName": "Claude Code Scheduler",
+  "description": "Collect a prompt, Claude Code model/effort/permission options, and schedule it: when the timer expires the extension launches Claude Code with those options and submits the prompt.",
+  "version": "0.1.0",
+  "publisher": "andrew",
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": [
+    "Other"
+  ],
+  "main": "./extension.js",
+  "activationEvents": [],
+  "contributes": {
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "claudeScheduler",
+          "title": "Claude Scheduler",
+          "icon": "$(clock)"
+        }
+      ]
+    },
+    "views": {
+      "claudeScheduler": [
+        {
+          "type": "webview",
+          "id": "claudeScheduler.panel",
+          "name": "Scheduled Prompt"
+        }
+      ]
+    },
+    "commands": [
+      {
+        "command": "claudeScheduler.open",
+        "title": "Claude Scheduler: Open"
+      },
+      {
+        "command": "claudeScheduler.cancel",
+        "title": "Claude Scheduler: Cancel Timer"
+      },
+      {
+        "command": "claudeScheduler.runNow",
+        "title": "Claude Scheduler: Run Scheduled Prompt Now"
+      }
+    ]
+  },
+  "scripts": {
+    "package": "vsce package"
+  }
+}

@@ -1,9 +1,9 @@
 const vscode = require('vscode');
 
 /**
- * Claude Code Scheduler
+ * Claude Code Pilot
  * ---------------------
- * Collects a prompt + Claude Code options (model, effort/performance level,
+ * Collects a prompt + Claude CLI options (model, effort/performance level,
  * permission mode, session actions) and a timer. When the timer expires it:
  *   1. Applies the chosen model / effort / permission-mode options
  *   2. Injects the prompt
@@ -22,7 +22,7 @@ let timerHandle = null;     // setTimeout handle for firing
 let scheduled = null;       // { config, fireAt }
 let providerRef = null;     // webview provider for pushing state updates
 
-const MEMENTO_KEY = 'claudeScheduler.lastConfig';
+const MEMENTO_KEY = 'claudeCodePilot.lastConfig';
 
 // ---------------------------------------------------------------------------
 // Activation
@@ -30,24 +30,24 @@ const MEMENTO_KEY = 'claudeScheduler.lastConfig';
 
 function activate(context) {
   statusBarItem = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 100);
-  statusBarItem.command = 'claudeScheduler.open';
+  statusBarItem.command = 'claudeCodePilot.open';
   context.subscriptions.push(statusBarItem);
 
   providerRef = new SchedulerViewProvider(context);
   context.subscriptions.push(
-    vscode.window.registerWebviewViewProvider('claudeScheduler.panel', providerRef)
+    vscode.window.registerWebviewViewProvider('claudeCodePilot.panel', providerRef)
   );
 
   context.subscriptions.push(
-    vscode.commands.registerCommand('claudeScheduler.open', () =>
-      vscode.commands.executeCommand('workbench.view.extension.claudeScheduler')
+    vscode.commands.registerCommand('claudeCodePilot.open', () =>
+      vscode.commands.executeCommand('workbench.view.extension.claudeCodePilot')
     ),
-    vscode.commands.registerCommand('claudeScheduler.cancel', () => cancelTimer(true)),
-    vscode.commands.registerCommand('claudeScheduler.runNow', () => {
+    vscode.commands.registerCommand('claudeCodePilot.cancel', () => cancelTimer(true)),
+    vscode.commands.registerCommand('claudeCodePilot.runNow', () => {
       if (scheduled) {
         fireNow();
       } else {
-        vscode.window.showInformationMessage('Claude Scheduler: nothing is scheduled.');
+        vscode.window.showInformationMessage('Claude Code Pilot: nothing is scheduled.');
       }
     })
   );
@@ -77,7 +77,7 @@ function startTimer(config, context) {
   }
 
   if (!delayMs || delayMs < 1000) {
-    vscode.window.showWarningMessage('Claude Scheduler: set a delay of at least 1 second.');
+    vscode.window.showWarningMessage('Claude Code Pilot: set a delay of at least 1 second.');
     return;
   }
 
@@ -88,7 +88,7 @@ function startTimer(config, context) {
   ticker = setInterval(updateCountdownUI, 1000);
   updateCountdownUI();
   vscode.window.showInformationMessage(
-    `Claude Scheduler: prompt scheduled — fires in ${formatMs(delayMs)}.`
+    `Claude Code Pilot: prompt scheduled — fires in ${formatMs(delayMs)}.`
   );
 }
 
@@ -101,7 +101,7 @@ function cancelTimer(notify) {
   scheduled = null;
   statusBarItem?.hide();
   pushStateToWebview();
-  if (notify && had) vscode.window.showInformationMessage('Claude Scheduler: timer cancelled.');
+  if (notify && had) vscode.window.showInformationMessage('Claude Code Pilot: timer cancelled.');
 }
 
 function fireNow() {
@@ -146,7 +146,7 @@ function deliver(cfg) {
       deliverToNewSession(cfg);
     }
   } catch (err) {
-    vscode.window.showErrorMessage(`Claude Scheduler failed: ${err.message}`);
+    vscode.window.showErrorMessage(`Claude Code Pilot failed: ${err.message}`);
   }
 }
 
@@ -174,11 +174,12 @@ function deliverToNewSession(cfg) {
   // sendText appends a newline → the command executes → Claude Code receives
   // the prompt as its initial input and starts working on it immediately.
   term.sendText(command, true);
-  vscode.window.showInformationMessage('Claude Scheduler: prompt submitted to a new Claude Code session.');
+  vscode.window.showInformationMessage('Claude Code Pilot: prompt submitted to a new Claude Code session.');
 }
 
 /** Reuse a running Claude Code terminal: switch model/effort via slash
- *  commands, then inject the prompt (newline submits it). */
+ *  commands, then inject the prompt. Text and Enter are sent as separate
+ *  writes so the terminal actually submits instead of just inserting text. */
 function deliverToExistingSession(cfg) {
   const term =
     vscode.window.terminals.find((t) => /claude/i.test(t.name)) ||
@@ -198,16 +199,23 @@ function deliverToExistingSession(cfg) {
   sends.push(cfg.prompt.replace(/\r?\n/g, ' ')); // single line for reliable submit
 
   // Stagger sends slightly so the CLI processes each slash command
-  // before the next line arrives.
+  // before the next line arrives. Each line's text and its Enter keystroke
+  // are written separately (rather than text+"\r" in one sendText call) —
+  // otherwise the CLI's paste-detection lumps them into one chunk and
+  // treats the trailing "\r" as a literal newline instead of a submit.
+  const STEP_MS = 800;
+  const ENTER_DELAY_MS = 150;
   sends.forEach((line, i) => {
-    setTimeout(() => term.sendText(line, true), i * 800);
+    const base = i * STEP_MS;
+    setTimeout(() => term.sendText(line, false), base);
+    setTimeout(() => term.sendText('', true), base + ENTER_DELAY_MS);
   });
 
   const note =
     cfg.permissionMode && cfg.permissionMode !== 'default'
       ? ' Note: permission mode cannot be changed in a running session — use Shift+Tab in the terminal, or target a new session.'
       : '';
-  vscode.window.showInformationMessage('Claude Scheduler: prompt submitted to existing session.' + note);
+  vscode.window.showInformationMessage('Claude Code Pilot: prompt submitted to existing session.' + note);
 }
 
 /** Quote a string for the user's default shell (PowerShell vs POSIX). */
